@@ -1,0 +1,3 @@
+# Solo para el Paso de LangGraph Studio (se instala después de requirements.txt)
+langgraph-cli[inmem]==0.4.43
+colorama==0.4.6

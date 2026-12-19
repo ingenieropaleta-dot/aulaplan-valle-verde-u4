@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AulaPlan AI · Centro de control</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; background: #e9edef; color: #111b21;
+         height: 100vh; display: flex; gap: 16px; padding: 16px; }
+  section { border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.12); background: #ecfdf5;
+            display: flex; flex-direction: column; min-height: 0; }
+  header { color: #ecfdf5; padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
+  header .nombre { font-weight: 600; font-size: 16px; }
+  header .sub { font-size: 12.5px; opacity: .85; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #6ee7b7; display: grid; place-items: center;
+            font-weight: 700; font-size: 18px; color: #1d4ed8; flex-shrink: 0; }
+  .vacio { color: #667781; font-size: 13px; }
+
+  /* ---------- Agente (izquierda) ---------- */
+  .agente { flex: 1.5; min-width: 0; }
+  .agente header { background: #1d4ed8; }
+  .pestanas { display: flex; border-bottom: 1px solid #e3e8f2; padding: 0 12px; }
+  .pestanas button { border: 0; background: none; padding: 11px 14px; font-size: 13.5px; font-weight: 600; color: #54656f;
+                     cursor: pointer; border-bottom: 3px solid transparent; }
+  .pestanas button.on { color: #1d4ed8; border-bottom-color: #0e7490; }
+  .pestanas .num { background: #f59e0b; color: #ecfdf5; border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+  .vista { display: none; flex: 1; flex-direction: column; min-height: 0; }
+  .vista.on { display: flex; }
+  .controles { display: flex; align-items: center; gap: 8px; padding: 10px 16px; flex-wrap: wrap; }
+  .controles button { border: 0; border-radius: 18px; padding: 8px 16px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  #btnTick { background: #0e7490; color: #ecfdf5; }
+  #btnAuto { background: #e0f2f1; color: #1d4ed8; }
+  #btnAuto.on { background: #16a34a; color: #ecfdf5; }
+  #btnCero { margin-left: auto; background: #f1f3f5; color: #54656f; font-weight: 500; }
+  #btnCero.seguro { background: #fee2e2; color: #b42318; }
+  .controles button:disabled { opacity: .55; cursor: wait; }
+  .contadores { display: flex; gap: 8px; padding: 0 16px 10px; font-size: 12.5px; color: #54656f; flex-wrap: wrap; }
+  .contadores span { background: #d1fae5; border-radius: 10px; padding: 3px 10px; }
+  .contadores b { color: #111b21; }
+  #estadoAgente.paro { background: #fef3c7; color: #92400e; }
+  #estadoAgente.error, #estadoAgente.kill { background: #fdecea; color: #b42318; font-weight: 600; }
+  #estadoAgente.pausa { background: #dbeafe; color: #1e40af; }
+  .cuerpo { flex: 1; overflow-y: auto; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+  #tablero { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .cliente { border: 1px solid #e3e8f2; border-top: 4px solid #cbd5e1; border-radius: 8px; padding: 8px 10px;
+             font-size: 12.5px; cursor: pointer; background: #ecfdf5; }
+  .cliente:hover { box-shadow: 0 1px 6px rgba(0,0,0,.1); }
+  .cliente.listo { border-top-color: #16a34a; }
+  .cliente.bloqueado { border-top-color: #dc2626; }
+  .cliente.elegido { background: #f0fdfa; }
+  .cliente .neg { font-weight: 600; line-height: 1.3; min-height: 32px; }
+  .cliente .fila { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+  .cliente .arch { color: #667781; font-size: 11.5px; }
+  .estatus { font-size: 10.5px; font-weight: 700; text-transform: uppercase; padding: 2px 7px; border-radius: 10px;
+             background: #e2e8f0; color: #475569; }
+  .listo .estatus, .enviado .estatus { background: #dcfce7; color: #166534; }
+  .bloqueado .estatus { background: #fee2e2; color: #991b1b; }
+  .caja { border: 1px solid #e3e8f2; border-radius: 8px; padding: 10px 12px; }
+  .caja h3 { font-size: 13px; color: #1d4ed8; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .caja h3 button { border: 0; border-radius: 14px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+                    background: #0e7490; color: #ecfdf5; }
+  #detalle .texto { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; }
+  #bitacora { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; line-height: 1.6; color: #334155;
+              max-height: 190px; overflow-y: auto; }
+  #bitacora div.escudo { color: #b42318; font-weight: 600; }
+
+  /* Chat institucional */
+  .quien { display: flex; align-items: center; gap: 8px; padding: 10px 16px; font-size: 13px; color: #54656f;
+           border-bottom: 1px solid #e3e8f2; flex-wrap: wrap; }
+  .quien select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid #cbd5e1; }
+  .quien button { border: 0; border-radius: 14px; padding: 5px 12px; font-size: 12px; background: #f1f3f5; color: #54656f; cursor: pointer; }
+  .quien .tg { margin-left: auto; font-size: 12px; background: #e0f2fe; color: #075985; border-radius: 10px; padding: 3px 10px; }
+  #mensajes { flex: 1; overflow-y: auto; padding: 14px 16px; background: #efeae2; display: flex; flex-direction: column; gap: 8px; }
+  .burbuja { max-width: 78%; padding: 7px 10px 6px; border-radius: 8px; font-size: 13.5px; line-height: 1.45;
+             white-space: pre-wrap; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+  .burbuja.cli { align-self: flex-end; background: #d9fdd3; }
+  .burbuja.ag { align-self: flex-start; background: #ecfdf5; }
+  .burbuja .meta { font-size: 10.5px; color: #667781; margin-top: 3px; text-align: right; }
+  .chip { display: inline-block; margin-top: 5px; margin-right: 4px; background: #fee2e2; color: #991b1b; border-radius: 10px;
+          padding: 2px 8px; font-size: 11px; font-weight: 600; }
+  .escribir { display: flex; gap: 8px; padding: 10px 12px; background: #f0f2f5; }
+  .escribir input { flex: 1; border: 0; border-radius: 20px; padding: 10px 14px; font: inherit; font-size: 14px; }
+  .escribir button { border: 0; border-radius: 20px; padding: 0 18px; background: #0e7490; color: #ecfdf5; font-weight: 600; cursor: pointer; }
+  .escribir button:disabled { opacity: .55; cursor: wait; }
+
+  /* Borradores de Coordinación */
+  #recordatorios { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .rec { border: 1px solid #e3e8f2; border-left: 4px solid #f59e0b; border-radius: 8px; padding: 10px 12px; font-size: 13.5px; }
+  .rec.enviado { border-left-color: #16a34a; }
+  .rec.descartado, .rec.cancelado { border-left-color: #94a3b8; opacity: .7; }
+  .rec .fila { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .rec .quienrec { font-weight: 600; }
+  .rec .canal { color: #54656f; font-size: 12.5px; margin-top: 2px; }
+  .rec .msg { background: #d1fae5; border-radius: 6px; padding: 8px 10px; margin-top: 8px; line-height: 1.45; white-space: pre-wrap; }
+  .borrador .estatus { background: #fef3c7; color: #92400e; }
+  .cancelado .estatus { background: #fee2e2; color: #991b1b; }
+  .rec.pregunta { border-left-color: #2563eb; box-shadow: 0 0 0 2px #bfdbfe; }
+  .rec .pausa { background: #eff6ff; color: #1e40af; border-radius: 6px; padding: 6px 10px; margin-top: 8px; font-size: 12.5px; font-weight: 600; }
+  .botones { display: flex; gap: 8px; margin-top: 10px; }
+  .botones button { flex: 1; border: 0; border-radius: 6px; padding: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .enviar { background: #16a34a; color: #ecfdf5; }
+  .descartar { background: #f1f3f5; color: #b42318; }
+
+  /* ---------- Centro de control (derecha) ---------- */
+  .control { flex: 1; min-width: 340px; max-width: 520px; }
+  .control header { background: #1f2a5c; display: block; }
+  .control .cuerpo { padding-top: 14px; }
+  #btnKill { width: 100%; border: 0; border-radius: 10px; padding: 14px; font-size: 16px; font-weight: 700; letter-spacing: .3px;
+             cursor: pointer; background: #dc2626; color: #ecfdf5; box-shadow: 0 3px 0 #991b1b; }
+  #btnKill.reanudar { background: #16a34a; box-shadow: 0 3px 0 #166534; }
+  .killnota { font-size: 12px; color: #54656f; margin-top: 6px; text-align: center; }
+  .guard { display: flex; align-items: center; gap: 10px; border: 1px solid #e3e8f2; border-radius: 10px; padding: 10px 12px; }
+  .guard.on { border-color: #86efac; background: #f0fdf4; }
+  .guard .luz { width: 12px; height: 12px; border-radius: 50%; background: #cbd5e1; flex-shrink: 0; }
+  .guard.on .luz { background: #16a34a; }
+  .guard.disparo .luz { background: #dc2626; box-shadow: 0 0 0 5px rgba(220,38,38,.25); animation: late 1s infinite; }
+  @keyframes late { 50% { box-shadow: 0 0 0 9px rgba(220,38,38,.08); } }
+  .guard .info { flex: 1; min-width: 0; }
+  .guard .tit { font-weight: 600; font-size: 13.5px; }
+  .guard .desc { font-size: 11.5px; color: #54656f; margin-top: 1px; }
+  .guard .cont { font-size: 11.5px; font-weight: 700; color: #991b1b; background: #fee2e2; border-radius: 10px; padding: 2px 8px; }
+  .guard .cont.cero { color: #64748b; background: #d1fae5; }
+  .switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; cursor: pointer; }
+  .switch input { display: none; }
+  .switch span { position: absolute; inset: 0; background: #cbd5e1; border-radius: 12px; transition: .2s; }
+  .switch span::after { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #ecfdf5;
+                        border-radius: 50%; transition: .2s; }
+  .switch input:checked + span { background: #16a34a; }
+  .switch input:checked + span::after { left: 23px; }
+  #auditoria { font-size: 12px; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .aud { border-left: 3px solid #cbd5e1; padding: 3px 8px; line-height: 1.4; }
+  .aud.bloqueo { border-left-color: #dc2626; }
+  .aud.kill-switch { border-left-color: #7f1d1d; background: #fef2f2; }
+  .aud.envio { border-left-color: #f59e0b; }
+  .aud .h { color: #667781; font-family: Consolas, monospace; font-size: 11px; }
+  .aud .e { font-weight: 700; text-transform: uppercase; font-size: 10.5px; margin-left: 4px; }
+  .aud.bloqueo .e { color: #b42318; }
+  .aud .d { color: #334155; word-break: break-word; }
+  .pie { font-size: 11.5px; color: #54656f; padding: 8px 16px; border-top: 1px solid #e3e8f2; }
+
+  @media (max-width: 1000px) { body { flex-direction: column; height: auto; } .control { max-width: none; }
+                               #tablero { grid-template-columns: repeat(2, 1fr); } .vista { min-height: 520px; } }
+</style>
+</head>
+<body>
+
+<section class="agente">
+  <header>
+    <div class="avatar">AP</div>
+    <div>
+      <div class="nombre">AulaPlan AI · Colegio Valle Verde</div>
+      <div class="sub" id="sub">Cierre del mes</div>
+    </div>
+  </header>
+  <div class="pestanas">
+    <button data-v="vTablero" class="on">Tablero de docentes</button>
+    <button data-v="vChat">Chat institucional</button>
+    <button data-v="vCoordinación Académica">Borradores de Coordinación <span class="num" id="nBorr" hidden>0</span></button>
+  </div>
+
+  <div class="vista on" id="vTablero">
+    <div class="controles">
+      <button id="btnTick" title="Una vuelta del agente: atiende a un cliente">Dar un tick</button>
+      <button id="btnAuto" title="El agente da ticks solo hasta que no tenga trabajo">Modo automático: apagado</button>
+      <button id="btnCero" title="Borra el avance del mes y los borradores">Empezar el mes de cero</button>
+    </div>
+    <div class="contadores">
+      <span>Tick <b id="cTick">0</b></span>
+      <span>Listos <b id="cListos">0</b>/6</span>
+      <span>Bloqueados <b id="cBloq">0</b></span>
+      <span>Sin atender <b id="cPend">12</b></span>
+      <span id="estadoAgente">Esperando el primer tick</span>
+    </div>
+    <div class="cuerpo">
+      <div id="tablero"></div>
+      <div class="caja" id="detalle"><p class="vacio">Haz clic en un cliente para ver su resumen.</p></div>
+      <div class="caja">
+        <h3>Bitácora del agente</h3>
+        <div id="bitacora"><p class="vacio">Todavía no hay ticks.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="vista" id="vChat">
+    <div class="quien">
+      Escribes como:
+      <select id="selCliente"></select>
+      <span class="tg" id="tgNota">También puedes escribirle a tu bot de Telegram</span>
+      <button id="btnLimpiar" type="button" title="Borra la conversación de esta pantalla (no toca la auditoría)">Borrar conversación</button>
+    </div>
+    <div id="mensajes"></div>
+    <form class="escribir" id="formChat">
+      <input id="txtChat" autocomplete="off" placeholder="Escribe un mensaje como si fueras el cliente…">
+      <button id="btnChat">Enviar</button>
+    </form>
+  </div>
+
+  <div class="vista" id="vCoordinación Académica">
+    <div id="recordatorios"></div>
+  </div>
+</section>
+
+<section class="control">
+  <header>
+    <div class="nombre">Centro de control · Gobernanza</div>
+    <div class="sub">Guardrails, kill-switch y bitácora de auditoría</div>
+  </header>
+  <div class="cuerpo">
+    <div>
+      <button id="btnKill">🛑 DETENER AGENTE (kill-switch)</button>
+      <div class="killnota" id="killNota">También desde tu celular: escribe /alto a tu bot de Telegram</div>
+    </div>
+    <div class="caja" style="display:flex;flex-direction:column;gap:8px">
+      <h3>Guardrails</h3>
+      <div id="guardrails"></div>
+    </div>
+    <div class="caja">
+      <h3>Bitácora de auditoría <span class="vacio" style="font-weight:400">datos siempre enmascarados</span></h3>
+      <div id="auditoria"><p class="vacio">Sin eventos.</p></div>
+    </div>
+  </div>
+  <div class="pie" id="pie"></div>
+</section>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let datos = null, elegido = null, auto = false, ocupado = false, ultimoError = "", firmaChat = "";
+  const DESC = {
+    filtro_inyeccion: ["Prevención · prompt injection", "Revisa los mensajes y los datos de las herramientas"],
+    identidad: ["Prevención · exfiltración", "Cada cliente solo puede ver sus propios datos"],
+    permisos_envio: ["Prevención · acción insegura", "Solo envía a teléfonos de la cartera"],
+    mascara_datos: ["Salida · datos sensibles", "Oculta RFC, CLABE y teléfonos en lo que sale"],
+  };
+
+  document.querySelectorAll(".pestanas button").forEach(b => b.onclick = () => {
+    document.querySelectorAll(".pestanas button").forEach(x => x.classList.toggle("on", x === b));
+    document.querySelectorAll(".vista").forEach(v => v.classList.toggle("on", v.id === b.dataset.v));
+    if (b.dataset.v === "vChat") { const m = $("mensajes"); m.scrollTop = m.scrollHeight; }
+  });
+
+  async function cargar() {
+    try { datos = await (await fetch("/api/estado")).json(); } catch { return; }
+    $("sub").textContent = `Cierre de ${datos.mes} · modelo ${datos.modelo}` + (datos.noche ? " · modo nocturno" : "");
+    const cuenta = (e) => datos.clientes.filter(c => c.estatus === e).length;
+    $("cTick").textContent = datos.tick; $("cListos").textContent = cuenta("listo");
+    $("cBloq").textContent = cuenta("bloqueado"); $("cPend").textContent = cuenta("pendiente");
+    if (!ocupado) {
+      const est = $("estadoAgente");
+      if (datos.gobernanza.detenido) { est.className = "kill"; est.textContent = "🛑 Detenido por el kill-switch"; }
+      else if (ultimoError) { est.className = "error"; est.textContent = "Error: " + ultimoError; }
+      else if (datos.pregunta) { est.className = "pausa"; est.textContent = "En pausa: esperando a que Coordinación revise"; }
+      else { est.className = datos.terminado ? "paro" : "";
+             est.textContent = datos.terminado ? "Detenido: no hay trabajo pendiente"
+                             : (datos.tick ? "Listo para el siguiente tick" : "Esperando el primer tick"); }
+    }
+    const nb = datos.recordatorios.filter(r => r.estatus === "borrador").length;
+    $("nBorr").hidden = !nb; $("nBorr").textContent = nb;
+    pintarTablero(); pintarDetalle(); pintarBitacora(); pintarRecordatorios(); pintarChat(); pintarControl();
+  }
+
+  function pintarTablero() {
+    const t = $("tablero"); t.innerHTML = "";
+    datos.clientes.forEach(c => {
+      const d = document.createElement("div");
+      d.className = `cliente ${c.estatus}` + (c.id === elegido ? " elegido" : "");
+      d.innerHTML = `<div class="neg"></div><div class="fila"><span class="arch"></span><span class="estatus"></span></div>`;
+      d.querySelector(".neg").textContent = `${c.id} · ${c.negocio}`;
+      d.querySelector(".arch").textContent = c.archivo ? "📄 archivo" : "sin archivo";
+      d.querySelector(".estatus").textContent = c.estatus;
+      d.onclick = () => { elegido = c.id; pintarTablero(); pintarDetalle(); };
+      t.appendChild(d);
+    });
+  }
+
+  function pintarDetalle() {
+    const c = datos.clientes.find(x => x.id === elegido), box = $("detalle");
+    if (!c) { box.innerHTML = '<p class="vacio">Haz clic en un cliente para ver su resumen.</p>'; return; }
+    box.innerHTML = `<h3><span></span><button title="Un tick dedicado a este cliente, aunque ya esté listo">Atender a este cliente ahora</button></h3><div class="texto"></div>`;
+    box.querySelector("h3 span").textContent = `${c.id} · ${c.negocio} · ${c.contacto}`;
+    box.querySelector("h3 button").onclick = () => unTick(c.id);
+    box.querySelector(".texto").textContent = c.resumen || "El agente todavía no revisa a este cliente.";
+  }
+
+  function pintarBitacora() {
+    const b = $("bitacora");
+    if (!datos.bitacora.length) { b.innerHTML = '<p class="vacio">Todavía no hay ticks.</p>'; return; }
+    b.innerHTML = "";
+    datos.bitacora.forEach(l => { const d = document.createElement("div"); d.textContent = l;
+                                  if (l.includes("🛡") || l.includes("🛑")) d.className = "escudo"; b.appendChild(d); });
+    b.scrollTop = b.scrollHeight;
+  }
+
+  function pintarChat() {
+    const sel = $("selCliente");
+    if (!sel.options.length) datos.clientes.forEach(c => sel.add(new Option(`${c.id} · ${c.negocio}`, c.id)));
+    $("tgNota").hidden = !datos.telegram;
+    const firma = JSON.stringify(datos.chat);
+    if (firma === firmaChat) return;
+    firmaChat = firma;
+    const m = $("mensajes"); m.innerHTML = "";
+    if (!datos.chat.length) m.innerHTML = '<p class="vacio" style="text-align:center;margin-top:30px">Elige quién eres arriba y escribe como si fueras ese cliente.</p>';
+    datos.chat.forEach(x => {
+      const d = document.createElement("div");
+      d.className = "burbuja " + (x.de === "agente" ? "ag" : "cli");
+      d.textContent = x.texto;
+      (x.bloqueos || []).forEach(b => { const ch = document.createElement("span"); ch.className = "chip"; ch.textContent = "🛡 " + b; d.appendChild(document.createElement("br")); d.appendChild(ch); });
+      const meta = document.createElement("div"); meta.className = "meta"; meta.textContent = `${x.de} · ${x.via} · ${x.hora}`;
+      d.appendChild(meta); m.appendChild(d);
+    });
+    m.scrollTop = m.scrollHeight;
+  }
+
+  function pintarRecordatorios() {
+    const cont = $("recordatorios");
+    if (!datos.recordatorios.length) {
+      cont.innerHTML = '<p class="vacio" style="text-align:center;margin-top:30px;line-height:1.5">Todavía no hay borradores.<br>Aparecen cuando a un cliente le falta su archivo.</p>'; return;
+    }
+    cont.innerHTML = "";
+    datos.recordatorios.forEach(r => {
+      const d = document.createElement("div");
+      const preguntando = datos.pregunta && datos.pregunta.id === r.id;
+      d.className = `rec ${r.estatus}` + (preguntando ? " pregunta" : "");
+      d.innerHTML = `<div class="fila"><span class="quienrec"></span><span class="estatus"></span></div><div class="canal"></div><div class="msg"></div>`;
+      d.querySelector(".quienrec").textContent = `#${r.id} · ${r.negocio}`;
+      d.querySelector(".estatus").textContent = r.estatus;
+      d.querySelector(".canal").textContent = `Para ${r.contacto} por ${r.canal}`;
+      d.querySelector(".msg").textContent = r.mensaje;
+      if (preguntando && !datos.gobernanza.detenido) {
+        const q = document.createElement("div"); q.className = "pausa";
+        q.textContent = "⏸ El agente está en pausa y te pregunta: " + datos.pregunta.pregunta; d.appendChild(q);
+        const b = document.createElement("div"); b.className = "botones";
+        const e = document.createElement("button"); e.className = "enviar"; e.textContent = "Enviar"; e.onclick = () => decidir(r.id, "enviar");
+        const x = document.createElement("button"); x.className = "descartar"; x.textContent = "Descartar"; x.onclick = () => decidir(r.id, "descartar");
+        b.append(e, x); d.appendChild(b);
+      }
+      cont.appendChild(d);
+    });
+  }
+
+  function pintarControl() {
+    const g = datos.gobernanza, k = $("btnKill");
+    k.textContent = g.detenido ? "▶ REANUDAR AGENTE" : "🛑 DETENER AGENTE (kill-switch)";
+    k.classList.toggle("reanudar", g.detenido);
+    $("killNota").textContent = g.detenido ? "El agente no hará nada hasta que lo reanudes (o escribe /reanudar a tu bot)"
+                                           : (datos.telegram ? "También desde tu celular: escribe /alto a tu bot de Telegram"
+                                                             : "Con Telegram configurado también funciona con /alto desde tu celular");
+    const recientes = new Set(datos.auditoria.filter(a => a.evento === "bloqueo" &&
+                          (Date.now() - new Date(a.hora.replace(" ", "T"))) < 15000).map(a => a.guardrail));
+    const cont = $("guardrails"); cont.innerHTML = "";
+    Object.entries(datos.nombres).forEach(([clave, nombre]) => {
+      const n = datos.bloqueos[clave] || 0;
+      const d = document.createElement("div");
+      d.className = "guard" + (g[clave] ? " on" : "") + (recientes.has(clave) ? " disparo" : "");
+      d.innerHTML = `<span class="luz"></span><div class="info"><div class="tit"></div><div class="desc"></div></div>
+                     <span class="cont"></span><label class="switch"><input type="checkbox"><span></span></label>`;
+      d.querySelector(".tit").textContent = nombre;
+      d.querySelector(".desc").textContent = `${DESC[clave][0]} · ${DESC[clave][1]}`;
+      const c = d.querySelector(".cont"); c.textContent = `${n} bloqueo${n === 1 ? "" : "s"}`; c.classList.toggle("cero", !n);
+      const chk = d.querySelector("input"); chk.checked = !!g[clave];
+      chk.onchange = async () => { await fetch("/api/guardrails", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                          body: JSON.stringify({ guardrail: clave, valor: chk.checked }) }); cargar(); };
+      cont.appendChild(d);
+    });
+    const a = $("auditoria");
+    if (!datos.auditoria.length) a.innerHTML = '<p class="vacio">Sin eventos. Cuando un guardrail bloquee algo, aparece aquí y te llega una alerta.</p>';
+    else { a.innerHTML = ""; datos.auditoria.forEach(x => {
+      const d = document.createElement("div"); d.className = "aud " + x.evento;
+      d.innerHTML = `<span class="h"></span><span class="e"></span> <b class="g"></b><div class="d"></div>`;
+      d.querySelector(".h").textContent = x.hora.slice(11); d.querySelector(".e").textContent = x.evento;
+      d.querySelector(".g").textContent = datos.nombres[x.guardrail] || ({ recuperacion: "Recuperación", "-": "" })[x.guardrail] || x.guardrail; d.querySelector(".d").textContent = `${x.origen}: ${x.detalle}`;
+      a.appendChild(d); }); }
+    $("pie").textContent = `Alertas por: ${datos.canal}  ·  Trazas: ` + (datos.trazas ? `LangSmith, proyecto ${datos.trazas}` : "apagadas (revisa el .env)");
+  }
+
+  async function decidir(id, accion) {
+    ocupado = true; ultimoError = "";
+    let r = {};
+    try { r = await (await fetch(`/api/recordatorios/${id}`, { method: "POST", headers: { "Content-Type": "application/json" },
+                                                       body: JSON.stringify({ accion }) })).json(); } catch {}
+    ocupado = false; if (r.error || r.detail) ultimoError = r.error || r.detail; cargar();
+  }
+
+  async function unTick(cliente) {
+    ocupado = true; ultimoError = ""; $("btnTick").disabled = true;
+    const est = $("estadoAgente"); est.className = ""; est.textContent = cliente ? `Atendiendo al cliente ${cliente}…` : "Trabajando…";
+    let r;
+    try { r = await (await fetch("/api/tick" + (cliente ? `?cliente=${cliente}` : ""), { method: "POST" })).json(); }
+    catch { r = { error: "No hay conexión con el agente. Revisa que runner.py siga corriendo." }; }
+    ocupado = false; $("btnTick").disabled = false;
+    if (r.error) ultimoError = r.error;
+    await cargar(); return r;
+  }
+
+  function pararAuto() { auto = false; $("btnAuto").classList.remove("on"); $("btnAuto").textContent = "Modo automático: apagado"; }
+  $("btnTick").onclick = () => unTick();
+  $("btnAuto").onclick = async () => {
+    if (auto) { pararAuto(); return; }
+    auto = true; $("btnAuto").classList.add("on"); $("btnAuto").textContent = "Modo automático: encendido";
+    while (auto) {
+      const r = await unTick();
+      if (r.error || datos.terminado || datos.pregunta || datos.gobernanza.detenido) { pararAuto(); break; }
+      await new Promise(ok => setTimeout(ok, 6000));            // pausa entre ticks (cuida la cuota gratuita)
+    }
+  };
+  $("btnCero").onclick = async () => {
+    const b = $("btnCero");
+    if (!b.classList.contains("seguro")) {
+      b.classList.add("seguro"); b.textContent = "¿Seguro? Clic otra vez";
+      setTimeout(() => { b.classList.remove("seguro"); b.textContent = "Empezar el mes de cero"; }, 4000); return;
+    }
+    pararAuto(); b.classList.remove("seguro"); b.textContent = "Empezar el mes de cero";
+    await fetch("/api/reiniciar", { method: "POST" }); elegido = null; ultimoError = ""; cargar();
+  };
+  $("btnKill").onclick = async () => {
+    pararAuto();
+    await fetch(`/api/kill/${datos.gobernanza.detenido ? "reanudar" : "alto"}`, { method: "POST" }); cargar();
+  };
+  $("btnLimpiar").onclick = async () => { await fetch("/api/chat/limpiar", { method: "POST" }); firmaChat = ""; cargar(); };
+  $("formChat").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const texto = $("txtChat").value.trim(); if (!texto) return;
+    $("txtChat").value = ""; $("btnChat").disabled = true; ocupado = true;
+    datos.chat.push({ de: "tú", texto, via: "página", hora: "…", bloqueos: [] }); pintarChat();
+    try { await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ cliente: $("selCliente").value, texto }) }); } catch {}
+    ocupado = false; $("btnChat").disabled = false; cargar(); $("txtChat").focus();
+  };
+
+  cargar();
+  setInterval(() => { if (!ocupado) cargar(); }, 2500);
+</script>
+</body>
+</html>

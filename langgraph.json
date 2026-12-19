@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "rosa_gobernanza": "./agente/studio.py:grafo"
+  },
+  "env": ".env"
+}
